@@ -1,0 +1,1246 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Cyber Temple Dash VR - WebXR за Meta Quest 3</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            background-color: #090d16;
+            color: #f8fafc;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        #game-canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(56, 189, 248, 0.25);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+        }
+        .neon-text {
+            text-shadow: 0 0 20px rgba(56, 189, 248, 0.6);
+        }
+        .btn-glow {
+            box-shadow: 0 0 20px rgba(14, 165, 233, 0.5);
+            transition: all 0.2s ease;
+        }
+        .btn-glow:hover {
+            box-shadow: 0 0 30px rgba(14, 165, 233, 0.85);
+            transform: translateY(-2px);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D WebGL / WebXR Canvas -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- 2D HUD по време на игра (извън VR) -->
+    <div id="hud-overlay" class="hidden fixed inset-0 pointer-events-none flex flex-col justify-between p-4 sm:p-6 z-10">
+        <!-- Горен панел: Прогрес до финала и Монети -->
+        <div class="max-w-3xl w-full mx-auto flex flex-col gap-3">
+            <div class="flex items-center justify-between glass-panel rounded-2xl px-5 py-3">
+                <div class="flex items-center gap-3">
+                    <span class="text-2xl">🏁</span>
+                    <div>
+                        <div class="text-xs text-slate-400 uppercase tracking-wider font-semibold">До финала</div>
+                        <div id="hud-distance" class="text-xl sm:text-2xl font-black text-sky-400">500 м</div>
+                    </div>
+                </div>
+
+                <div class="flex-1 mx-4 sm:mx-8">
+                    <div class="flex justify-between text-xs font-semibold text-slate-300 mb-1">
+                        <span>Старт</span>
+                        <span id="hud-percent">0%</span>
+                        <span>Портал</span>
+                    </div>
+                    <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+                        <div id="hud-progress-bar" class="h-full bg-gradient-to-r from-sky-400 via-indigo-400 to-emerald-400 transition-all duration-100" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-3 text-right">
+                    <div>
+                        <div class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Енергия</div>
+                        <div id="hud-coins" class="text-xl sm:text-2xl font-black text-amber-400">0</div>
+                    </div>
+                    <span class="text-2xl">⚡</span>
+                </div>
+            </div>
+
+            <!-- Бърза подсказка за цветовете -->
+            <div class="flex justify-center gap-2 sm:gap-4 text-xs font-semibold flex-wrap">
+                <span class="bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 px-3 py-1 rounded-full">🟩 Ниска бариера = СКОК</span>
+                <span class="bg-fuchsia-950/80 border border-fuchsia-500/40 text-fuchsia-300 px-3 py-1 rounded-full">🟪 Висок лазер = КЛЯКАНЕ</span>
+                <span class="bg-rose-950/80 border border-rose-500/40 text-rose-300 px-3 py-1 rounded-full">🟥 Стена = ВСТРАНИ</span>
+            </div>
+        </div>
+
+        <!-- Мобилни бутони за управление (показват се на тъчскрийн устройства) -->
+        <div class="pointer-events-auto sm:hidden flex justify-between items-end pb-4 px-2">
+            <div class="flex gap-2">
+                <button id="btn-touch-left" class="w-16 h-16 rounded-2xl glass-panel flex items-center justify-center text-2xl active:bg-sky-500/30">⬅️</button>
+                <button id="btn-touch-right" class="w-16 h-16 rounded-2xl glass-panel flex items-center justify-center text-2xl active:bg-sky-500/30">➡️</button>
+            </div>
+            <div class="flex gap-2">
+                <button id="btn-touch-duck" class="w-16 h-16 rounded-2xl glass-panel flex items-center justify-center text-2xl active:bg-fuchsia-500/30">⬇️</button>
+                <button id="btn-touch-jump" class="w-16 h-16 rounded-2xl glass-panel flex items-center justify-center text-2xl active:bg-emerald-500/30">⬆️</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Начален екран / Главно меню -->
+    <div id="start-screen" class="fixed inset-0 z-20 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm overflow-y-auto">
+        <div class="glass-panel rounded-3xl max-w-2xl w-full p-6 sm:p-8 my-auto">
+            <div class="flex items-center justify-between flex-wrap gap-2 mb-4">
+                <span class="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-sky-500/20 text-sky-300 border border-sky-400/30">
+                    WebXR • Meta Quest 3 & Браузър
+                </span>
+                <span id="vr-support-badge" class="px-3 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+                    Проверка на WebXR...
+                </span>
+            </div>
+
+            <h1 class="text-3xl sm:text-5xl font-black tracking-tight text-white neon-text mb-2">
+                CYBER TEMPLE <span class="text-sky-400">VR</span>
+            </h1>
+            <p class="text-slate-300 text-sm sm:text-base mb-6">
+                Бягайте от първо лице по древната кибер-писта, избягвайте препятствията, събирайте енергийни сфери и стигнете до <strong>Финалния портал</strong>!
+            </p>
+
+            <!-- Избор на трудност -->
+            <div class="mb-6">
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Изберете ниво на трудност:</label>
+                <div class="grid grid-cols-3 gap-3" id="difficulty-selector">
+                    <button data-diff="easy" class="diff-btn p-3 rounded-2xl border border-sky-400 bg-sky-500/20 text-left transition">
+                        <div class="font-bold text-white text-sm sm:text-base">Лесно</div>
+                        <div class="text-xs text-sky-300">350 м • Спокойно темпо</div>
+                    </button>
+                    <button data-diff="medium" class="diff-btn p-3 rounded-2xl border border-slate-700 bg-slate-800/60 hover:border-slate-500 text-left transition">
+                        <div class="font-bold text-white text-sm sm:text-base">Средно</div>
+                        <div class="text-xs text-slate-400">500 м • Динамично</div>
+                    </button>
+                    <button data-diff="hard" class="diff-btn p-3 rounded-2xl border border-slate-700 bg-slate-800/60 hover:border-slate-500 text-left transition">
+                        <div class="font-bold text-white text-sm sm:text-base">Трудно</div>
+                        <div class="text-xs text-slate-400">750 м • Висока скорост</div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Инструкции за управление -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+                <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4">
+                    <div class="flex items-center gap-2 font-bold text-sky-400 mb-2 text-sm">
+                        <span>🥽</span> Управление в Meta Quest 3
+                    </div>
+                    <ul class="text-xs text-slate-300 space-y-1.5">
+                        <li>• <strong>Ляво / Дясно:</strong> Стик наляво/надясно или наклон на главата</li>
+                        <li>• <strong>Скок:</strong> Стик нагоре, бутон <strong>A / X</strong> или спусък</li>
+                        <li>• <strong>Клякане:</strong> Стик надолу, бутон <strong>B / Y</strong> или физическо клякане</li>
+                    </ul>
+                </div>
+
+                <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4">
+                    <div class="flex items-center gap-2 font-bold text-emerald-400 mb-2 text-sm">
+                        <span>💻</span> Управление на Компютър / Телефон
+                    </div>
+                    <ul class="text-xs text-slate-300 space-y-1.5">
+                        <li>• <strong>Ляво / Дясно:</strong> Стрелки ⬅️ ➡️ или клавиши <strong>A / D</strong></li>
+                        <li>• <strong>Скок:</strong> Стрелка ⬆️, клавиш <strong>W</strong> или <strong>Space</strong></li>
+                        <li>• <strong>Клякане:</strong> Стрелка ⬇️ или клавиш <strong>S</strong> (или плъзгане по екрана)</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Опция за управление с наклон на главата във VR -->
+            <div class="flex items-center justify-between bg-slate-900/60 border border-slate-800 rounded-2xl px-4 py-3 mb-6">
+                <div>
+                    <div class="text-sm font-semibold text-white">VR Движение с тяло и глава (Quest 3)</div>
+                    <div class="text-xs text-slate-400">Позволява смяна на лентата чрез леко накланяне и клякане в реалния свят</div>
+                </div>
+                <label class="relative inline-flex items-center cursor-pointer">
+                    <input type="checkbox" id="toggle-head-control" class="sr-only peer" checked>
+                    <div class="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-sky-500"></div>
+                </label>
+            </div>
+
+            <!-- Бутони за старт -->
+            <div class="flex flex-col sm:flex-row gap-3">
+                <button id="btn-start-vr" class="flex-1 py-4 px-6 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-black text-base sm:text-lg btn-glow flex items-center justify-center gap-2 cursor-pointer">
+                    <span>🥽</span> ВЛЕЗ ВЪВ VR (META QUEST 3)
+                </button>
+                <button id="btn-start-2d" class="py-4 px-6 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-base flex items-center justify-center gap-2 cursor-pointer transition">
+                    <span>🖥️</span> Тествай в браузър
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Екран за край на играта (Победа или Сблъсък) -->
+    <div id="end-screen" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
+        <div class="glass-panel rounded-3xl max-w-md w-full p-8 text-center">
+            <div id="end-icon" class="text-6xl mb-4">🏆</div>
+            <h2 id="end-title" class="text-3xl font-black text-white mb-2">ПОБЕДА!</h2>
+            <p id="end-subtitle" class="text-slate-300 text-sm mb-6">Успешно преминахте през кибер-храма и достигнахте портала!</p>
+
+            <div class="grid grid-cols-2 gap-3 mb-6">
+                <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+                    <div class="text-xs text-slate-400 uppercase font-semibold">Изминато</div>
+                    <div id="end-distance" class="text-2xl font-black text-sky-400">500 м</div>
+                </div>
+                <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+                    <div class="text-xs text-slate-400 uppercase font-semibold">Събрана енергия</div>
+                    <div id="end-coins" class="text-2xl font-black text-amber-400">24 ⚡</div>
+                </div>
+            </div>
+
+            <div class="flex flex-col gap-3">
+                <button id="btn-restart" class="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-black text-lg btn-glow cursor-pointer">
+                    🔄 ИГРАЙ ОТНОВО
+                </button>
+                <button id="btn-menu" class="w-full py-3 px-6 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm cursor-pointer">
+                    Обратно към менюто
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Зареждане на Three.js чрез ES Modules -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
+
+        /**
+         * ============================================================================
+         * 1. ПРОЦЕДУРЕН АУДИО СИНТЕЗАТОР (Web Audio API - без външни аудио файлове)
+         * ============================================================================
+         */
+        class SoundEffects {
+            constructor() {
+                this.ctx = null;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            playTone(freq, type, duration, vol = 0.15, slideTo = null) {
+                if (!this.ctx) return;
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                    if (slideTo) {
+                        osc.frequency.exponentialRampToValueAtTime(slideTo, this.ctx.currentTime + duration);
+                    }
+                    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + duration);
+                } catch (e) { /* Игнориране на аудио грешки */ }
+            }
+
+            playLaneSwitch() {
+                this.playTone(260, 'sine', 0.12, 0.15, 420);
+            }
+
+            playJump() {
+                this.playTone(220, 'triangle', 0.25, 0.2, 580);
+            }
+
+            playDuck() {
+                this.playTone(340, 'sawtooth', 0.22, 0.12, 120);
+            }
+
+            playCoin() {
+                this.playTone(880, 'sine', 0.1, 0.18, 1320);
+                setTimeout(() => this.playTone(1320, 'sine', 0.15, 0.15), 60);
+            }
+
+            playCrash() {
+                this.playTone(140, 'sawtooth', 0.45, 0.3, 40);
+            }
+
+            playWin() {
+                const notes = [523.25, 659.25, 783.99, 1046.50];
+                notes.forEach((n, idx) => {
+                    setTimeout(() => this.playTone(n, 'triangle', 0.3, 0.2), idx * 110);
+                });
+            }
+        }
+
+        const sfx = new SoundEffects();
+
+        /**
+         * ============================================================================
+         * 2. ГЛОБАЛНИ НАСТРОЙКИ И СЪСТОЯНИЕ НА ИГРАТА
+         * ============================================================================
+         */
+        const DIFFICULTIES = {
+            easy:   { distance: 350, baseSpeed: 15, maxSpeed: 21, spawnInterval: 26 },
+            medium: { distance: 500, baseSpeed: 19, maxSpeed: 27, spawnInterval: 22 },
+            hard:   { distance: 750, baseSpeed: 24, maxSpeed: 34, spawnInterval: 18 }
+        };
+
+        const LANE_WIDTH = 2.4; // Разстояние между 3-те коридора (-2.4, 0, +2.4)
+        const PLAYER_STAND_HEIGHT = 1.65;
+        const PLAYER_DUCK_HEIGHT = 0.85;
+
+        const state = {
+            mode: 'menu', // 'menu', 'playing', 'won', 'gameover'
+            difficulty: 'easy',
+            distanceTraveled: 0,
+            targetDistance: 350,
+            coins: 0,
+            currentLane: 0, // -1 (ляво), 0 (център), 1 (дясно)
+            targetX: 0,
+            currentX: 0,
+            // Вертикална физика (скок и клякане)
+            yOffset: 0,
+            velocityY: 0,
+            isJumping: false,
+            isDucking: false,
+            duckTimer: 0,
+            // VR специфични параметри
+            isVR: false,
+            useHeadControl: true,
+            vrBaseHeadY: null,
+            vrBaseHeadX: null,
+            vrLaneCooldown: 0,
+            // Списък с активни обекти на пистата
+            obstacles: [],
+            collectibles: [],
+            trackSegments: [],
+            nextSpawnZ: -35,
+            portalSpawned: false,
+            portalMesh: null
+        };
+
+        /**
+         * ============================================================================
+         * 3. ИНИЦИАЛИЗАЦИЯ НА THREE.JS СЦЕНА И WEBXR
+         * ============================================================================
+         */
+        const canvas = document.getElementById('game-canvas');
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.xr.enabled = true;
+        renderer.shadowMap.enabled = false; // Оптимизация за 90/120Hz на Meta Quest 3
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x070b14);
+        scene.fog = new THREE.FogExp2(0x070b14, 0.014);
+
+        // Player Rig (контейнер за камерата и VR контролерите, който се движи по X и Y)
+        const playerRig = new THREE.Group();
+        playerRig.position.set(0, 0, 0);
+        scene.add(playerRig);
+
+        const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 140);
+        camera.position.set(0, PLAYER_STAND_HEIGHT, 0);
+        playerRig.add(camera);
+
+        // Осветление
+        const ambientLight = new THREE.AmbientLight(0x94a3b8, 1.4);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0x38bdf8, 1.8);
+        dirLight.position.set(8, 20, 10);
+        scene.add(dirLight);
+
+        const backGlowLight = new THREE.PointLight(0x818cf8, 2, 40);
+        backGlowLight.position.set(0, 5, -25);
+        playerRig.add(backGlowLight);
+
+        /**
+         * ============================================================================
+         * 4. ПРОСТРАНСТВЕН 3D HUD ЗА META QUEST 3 (Прикрепен в полезрението)
+         * ============================================================================
+         */
+        const vrHudCanvas = document.createElement('canvas');
+        vrHudCanvas.width = 512;
+        vrHudCanvas.height = 160;
+        const vrHudCtx = vrHudCanvas.getContext('2d');
+        const vrHudTexture = new THREE.CanvasTexture(vrHudCanvas);
+
+        const vrHudMaterial = new THREE.MeshBasicMaterial({
+            map: vrHudTexture,
+            transparent: true,
+            depthTest: false
+        });
+        const vrHudMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.34), vrHudMaterial);
+        vrHudMesh.position.set(0, 0.42, -1.6); // В горната част на зрителното поле в VR
+        vrHudMesh.rotation.x = 0.18;
+        vrHudMesh.visible = false;
+        camera.add(vrHudMesh);
+
+        function updateVRHud() {
+            if (!state.isVR) return;
+            const ctx = vrHudCtx;
+            ctx.clearRect(0, 0, 512, 160);
+
+            // Полупрозрачен фон с заоблени ъгли
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+            ctx.beginPath();
+            ctx.roundRect(10, 10, 492, 140, 24);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.6)';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+
+            const remaining = Math.max(0, Math.ceil(state.targetDistance - state.distanceTraveled));
+            const progress = Math.min(1, state.distanceTraveled / state.targetDistance);
+
+            // Текст: Оставащо разстояние и Енергия
+            ctx.fillStyle = '#38bdf8';
+            ctx.font = 'bold 28px Inter, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(`🏁 Финал: ${remaining} м`, 32, 58);
+
+            ctx.fillStyle = '#fbbf24';
+            ctx.textAlign = 'right';
+            ctx.fillText(`⚡ ${state.coins}`, 476, 58);
+
+            // Прогрес бар
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath();
+            ctx.roundRect(32, 82, 448, 22, 11);
+            ctx.fill();
+
+            ctx.fillStyle = '#10b981';
+            ctx.beginPath();
+            ctx.roundRect(32, 82, Math.max(22, 448 * progress), 22, 11);
+            ctx.fill();
+
+            // Съобщение при победа / загуба вътре във VR
+            if (state.mode === 'won') {
+                ctx.fillStyle = '#34d399';
+                ctx.font = 'bold 24px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('ПОБЕДА! Натиснете спусък за нов старт', 256, 134);
+            } else if (state.mode === 'gameover') {
+                ctx.fillStyle = '#fb7185';
+                ctx.font = 'bold 24px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('СБЛЪСЪК! Натиснете спусък за нов старт', 256, 134);
+            } else {
+                ctx.fillStyle = '#cbd5e1';
+                ctx.font = '20px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('🟩 Скок   |   🟪 Клякане   |   🟥 Встрани', 256, 134);
+            }
+
+            vrHudTexture.needsUpdate = true;
+        }
+
+        /**
+         * ============================================================================
+         * 5. КОНТРОЛЕРИ ЗА META QUEST 3 И ХАПТИЧНА ВИБРАЦИЯ
+         * ============================================================================
+         */
+        const controllerModelFactory = new XRControllerModelFactory();
+        const controllers = [];
+
+        function triggerHaptics(intensity = 0.6, duration = 60) {
+            if (!state.isVR) return;
+            const session = renderer.xr.getSession();
+            if (!session) return;
+            for (const source of session.inputSources) {
+                if (source.gamepad && source.gamepad.hapticActuators && source.gamepad.hapticActuators.length > 0) {
+                    source.gamepad.hapticActuators[0].pulse(intensity, duration);
+                }
+            }
+        }
+
+        for (let i = 0; i < 2; i++) {
+            const controller = renderer.xr.getController(i);
+            controller.addEventListener('selectstart', () => {
+                // Спусъкът служи за скок по време на игра или рестарт при край
+                if (state.mode === 'playing') {
+                    actionJump();
+                } else if (state.mode === 'won' || state.mode === 'gameover') {
+                    startGame(state.difficulty);
+                }
+            });
+            controller.addEventListener('squeezestart', () => {
+                // Страничният бутон (Grip) служи за клякане
+                if (state.mode === 'playing') {
+                    actionDuck();
+                }
+            });
+            playerRig.add(controller);
+
+            const grip = renderer.xr.getControllerGrip(i);
+            grip.add(controllerModelFactory.createControllerModel(grip));
+            playerRig.add(grip);
+
+            controllers.push({ controller, grip, stickCooldown: 0 });
+        }
+
+        // Четене на джойстиците (Thumbsticks) и бутоните A/B/X/Y на Meta Quest 3
+        function handleVRInput(dt) {
+            if (!state.isVR) return;
+            const session = renderer.xr.getSession();
+            if (!session) return;
+
+            for (const source of session.inputSources) {
+                if (!source.gamepad) continue;
+                const gp = source.gamepad;
+
+                // Оси на стика при Quest 3: axes[2] = X (ляво/дясно), axes[3] = Y (нагоре/надолу)
+                const stickX = gp.axes[2] || 0;
+                const stickY = gp.axes[3] || 0;
+
+                if (state.vrLaneCooldown > 0) {
+                    state.vrLaneCooldown -= dt;
+                } else {
+                    if (stickX < -0.55) {
+                        actionMoveLeft();
+                        state.vrLaneCooldown = 0.26;
+                    } else if (stickX > 0.55) {
+                        actionMoveRight();
+                        state.vrLaneCooldown = 0.26;
+                    } else if (stickY < -0.6) {
+                        actionJump();
+                        state.vrLaneCooldown = 0.26;
+                    } else if (stickY > 0.6) {
+                        actionDuck();
+                        state.vrLaneCooldown = 0.26;
+                    }
+                }
+
+                // Бутони A / X (buttons[4]) -> Скок; Бутони B / Y (buttons[5]) -> Клякане
+                if (gp.buttons[4] && gp.buttons[4].pressed) {
+                    if (state.mode === 'playing') actionJump();
+                    else if (state.mode === 'won' || state.mode === 'gameover') startGame(state.difficulty);
+                }
+                if (gp.buttons[5] && gp.buttons[5].pressed) {
+                    if (state.mode === 'playing') actionDuck();
+                }
+            }
+
+            // Допълнително интуитивно управление с наклон на главата и физическо клякане във VR
+            if (state.useHeadControl && state.mode === 'playing') {
+                const headPos = camera.position;
+                if (state.vrBaseHeadY === null && headPos.y > 0.5) {
+                    state.vrBaseHeadY = headPos.y;
+                    state.vrBaseHeadX = headPos.x;
+                }
+                if (state.vrBaseHeadY !== null) {
+                    // Физическо клякане с 25 см надолу
+                    if (headPos.y < state.vrBaseHeadY - 0.25 && !state.isDucking && !state.isJumping) {
+                        actionDuck();
+                    }
+                    // Наклон/преместване на главата наляво или надясно спрямо центъра
+                    const deltaX = headPos.x - state.vrBaseHeadX;
+                    if (deltaX < -0.22 && state.currentLane > -1 && state.vrLaneCooldown <= 0) {
+                        actionMoveLeft();
+                        state.vrLaneCooldown = 0.45;
+                    } else if (deltaX > 0.22 && state.currentLane < 1 && state.vrLaneCooldown <= 0) {
+                        actionMoveRight();
+                        state.vrLaneCooldown = 0.45;
+                    }
+                }
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 6. ИЗГРАЖДАНЕ НА 3D ПИСТАТА, ПРЕПЯТСТВИЯТА И ФИНАЛНИЯ ПОРТАЛ
+         * ============================================================================
+         */
+        const SEGMENT_LENGTH = 20;
+        const NUM_SEGMENTS = 8;
+
+        function createTrackEnvironment() {
+            const floorGeo = new THREE.PlaneGeometry(LANE_WIDTH * 3.6, SEGMENT_LENGTH);
+            const floorMat = new THREE.MeshStandardMaterial({
+                color: 0x0f172a,
+                roughness: 0.4,
+                metalness: 0.6
+            });
+
+            const lineGeo = new THREE.PlaneGeometry(0.12, SEGMENT_LENGTH);
+            const lineMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+            const wallGeo = new THREE.BoxGeometry(0.4, 3.5, SEGMENT_LENGTH);
+            const wallMat = new THREE.MeshStandardMaterial({
+                color: 0x1e293b,
+                emissive: 0x0284c7,
+                emissiveIntensity: 0.25
+            });
+
+            const pillarGeo = new THREE.BoxGeometry(0.6, 7, 0.6);
+            const pillarMat = new THREE.MeshStandardMaterial({
+                color: 0x334155,
+                emissive: 0x6366f1,
+                emissiveIntensity: 0.4
+            });
+
+            for (let i = 0; i < NUM_SEGMENTS; i++) {
+                const seg = new THREE.Group();
+                seg.position.z = -i * SEGMENT_LENGTH;
+
+                // Под на пистата
+                const floor = new THREE.Mesh(floorGeo, floorMat);
+                floor.rotation.x = -Math.PI / 2;
+                seg.add(floor);
+
+                // Разделителни светещи линии за 3-те коридора
+                [-LANE_WIDTH * 1.5, -LANE_WIDTH * 0.5, LANE_WIDTH * 0.5, LANE_WIDTH * 1.5].forEach(lx => {
+                    const line = new THREE.Mesh(lineGeo, lineMat);
+                    line.rotation.x = -Math.PI / 2;
+                    line.position.set(lx, 0.02, 0);
+                    seg.add(line);
+                });
+
+                // Странични бордюри и колони (помагат за усещане за скорост и предотвратяват VR гадене)
+                [-LANE_WIDTH * 1.85, LANE_WIDTH * 1.85].forEach(wx => {
+                    const wall = new THREE.Mesh(wallGeo, wallMat);
+                    wall.position.set(wx, 1.75, 0);
+                    seg.add(wall);
+
+                    const pillar = new THREE.Mesh(pillarGeo, pillarMat);
+                    pillar.position.set(wx * 1.15, 3.5, -SEGMENT_LENGTH / 2);
+                    seg.add(pillar);
+                });
+
+                scene.add(seg);
+                state.trackSegments.push(seg);
+            }
+        }
+
+        createTrackEnvironment();
+
+        // Създаване на Финалния Портал
+        function createFinishPortal(zPos) {
+            const portalGroup = new THREE.Group();
+            portalGroup.position.set(0, 0, zPos);
+
+            // Арка на портала
+            const archGeo = new THREE.TorusGeometry(4.2, 0.45, 16, 48, Math.PI);
+            const archMat = new THREE.MeshStandardMaterial({
+                color: 0x10b981,
+                emissive: 0x10b981,
+                emissiveIntensity: 1.5
+            });
+            const arch = new THREE.Mesh(archGeo, archMat);
+            arch.position.y = 0;
+            portalGroup.add(arch);
+
+            // Светеща енергийна завеса
+            const fieldGeo = new THREE.CircleGeometry(4.0, 32, 0, Math.PI);
+            const fieldMat = new THREE.MeshBasicMaterial({
+                color: 0x34d399,
+                transparent: true,
+                opacity: 0.45,
+                side: THREE.DoubleSide
+            });
+            const field = new THREE.Mesh(fieldGeo, fieldMat);
+            portalGroup.add(field);
+
+            scene.add(portalGroup);
+            state.portalMesh = portalGroup;
+        }
+
+        // Генериране на препятствия и монети на дадена Z позиция
+        function spawnRow(zPos) {
+            // Не генерираме препятствия твърде близо до финала
+            const distAtSpawn = state.distanceTraveled + Math.abs(zPos);
+            if (distAtSpawn >= state.targetDistance - 15) return;
+
+            const lanes = [-1, 0, 1];
+            // Разбъркване на коридорите
+            lanes.sort(() => Math.random() - 0.5);
+
+            // Винаги оставяме поне 1 коридор проходим или с преодолимо препятствие
+            const numObstacles = Math.random() < 0.45 ? 1 : 2;
+
+            for (let i = 0; i < numObstacles; i++) {
+                const currentLane = lanes[i];
+                const typeRoll = Math.random();
+                let type = 'wall'; // 'jump', 'duck', 'wall'
+
+                if (typeRoll < 0.35) type = 'jump';
+                else if (typeRoll < 0.70) type = 'duck';
+                else type = 'wall';
+
+                const obsGroup = new THREE.Group();
+                obsGroup.position.set(currentLane * LANE_WIDTH, 0, zPos);
+
+                if (type === 'jump') {
+                    // Ниска зелена бариера (за прескачане)
+                    const geo = new THREE.BoxGeometry(LANE_WIDTH * 0.85, 0.85, 0.7);
+                    const mat = new THREE.MeshStandardMaterial({
+                        color: 0x10b981,
+                        emissive: 0x059669,
+                        emissiveIntensity: 0.7
+                    });
+                    const mesh = new THREE.Mesh(geo, mat);
+                    mesh.position.y = 0.425;
+                    obsGroup.add(mesh);
+
+                    // Стрелка нагоре върху бариерата
+                    const arrowGeo = new THREE.ConeGeometry(0.3, 0.4, 4);
+                    const arrowMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+                    const arrow = new THREE.Mesh(arrowGeo, arrowMat);
+                    arrow.position.set(0, 1.15, 0);
+                    obsGroup.add(arrow);
+                } else if (type === 'duck') {
+                    // Висока пурпурна лазерна греда (за промушване отдолу)
+                    const beamGeo = new THREE.BoxGeometry(LANE_WIDTH * 0.9, 1.3, 0.7);
+                    const beamMat = new THREE.MeshStandardMaterial({
+                        color: 0xd946ef,
+                        emissive: 0xc026d3,
+                        emissiveIntensity: 0.8
+                    });
+                    const beam = new THREE.Mesh(beamGeo, beamMat);
+                    beam.position.y = 1.85; // От 1.20 м до 2.50 м височина (минава се с клякане под 1.15 м)
+                    obsGroup.add(beam);
+
+                    // Странични стойки
+                    const postGeo = new THREE.CylinderGeometry(0.08, 0.08, 2.5);
+                    const postMat = new THREE.MeshStandardMaterial({ color: 0x475569 });
+                    [-LANE_WIDTH * 0.42, LANE_WIDTH * 0.42].forEach(px => {
+                        const post = new THREE.Mesh(postGeo, postMat);
+                        post.position.set(px, 1.25, 0);
+                        obsGroup.add(post);
+                    });
+                } else {
+                    // Плътна червена стена (трябва да се заобиколи в друг коридор)
+                    const wallGeo = new THREE.BoxGeometry(LANE_WIDTH * 0.88, 2.6, 0.9);
+                    const wallMat = new THREE.MeshStandardMaterial({
+                        color: 0xf43f5e,
+                        emissive: 0xe11d48,
+                        emissiveIntensity: 0.65
+                    });
+                    const wall = new THREE.Mesh(wallGeo, wallMat);
+                    wall.position.y = 1.3;
+                    obsGroup.add(wall);
+                }
+
+                scene.add(obsGroup);
+                state.obstacles.push({ mesh: obsGroup, lane: currentLane, type, passed: false });
+            }
+
+            // Поставяне на енергийна сфера (монета) в свободния коридор или над бариера за скок
+            const coinLane = lanes[numObstacles];
+            const coinGeo = new THREE.OctahedronGeometry(0.35, 0);
+            const coinMat = new THREE.MeshStandardMaterial({
+                color: 0xfbbf24,
+                emissive: 0xf59e0b,
+                emissiveIntensity: 0.9
+            });
+            const coin = new THREE.Mesh(coinGeo, coinMat);
+            coin.position.set(coinLane * LANE_WIDTH, 1.1, zPos);
+            scene.add(coin);
+            state.collectibles.push({ mesh: coin, lane, collected: false });
+        }
+
+        /**
+         * ============================================================================
+         * 7. ДЕЙСТВИЯ НА ИГРАЧА (Ляво, Дясно, Скок, Клякане)
+         * ============================================================================
+         */
+        function actionMoveLeft() {
+            if (state.mode !== 'playing') return;
+            if (state.currentLane > -1) {
+                state.currentLane--;
+                state.targetX = state.currentLane * LANE_WIDTH;
+                sfx.playLaneSwitch();
+                triggerHaptics(0.35, 35);
+            }
+        }
+
+        function actionMoveRight() {
+            if (state.mode !== 'playing') return;
+            if (state.currentLane < 1) {
+                state.currentLane++;
+                state.targetX = state.currentLane * LANE_WIDTH;
+                sfx.playLaneSwitch();
+                triggerHaptics(0.35, 35);
+            }
+        }
+
+        function actionJump() {
+            if (state.mode !== 'playing') return;
+            if (!state.isJumping) {
+                state.isJumping = true;
+                state.isDucking = false;
+                state.duckTimer = 0;
+                state.velocityY = 8.2;
+                sfx.playJump();
+                triggerHaptics(0.5, 50);
+            }
+        }
+
+        function actionDuck() {
+            if (state.mode !== 'playing') return;
+            if (state.isJumping) {
+                // Бързо приземяване при натискане на клякане във въздуха
+                state.velocityY = -12;
+            }
+            state.isDucking = true;
+            state.duckTimer = 0.75; // Продължителност на клякането в секунди
+            sfx.playDuck();
+            triggerHaptics(0.4, 45);
+        }
+
+        /**
+         * ============================================================================
+         * 8. СТАРТИРАНЕ, РЕСТАРТ И КРАЙ НА ИГРАТА
+         * ============================================================================
+         */
+        function clearWorldEntities() {
+            state.obstacles.forEach(o => scene.remove(o.mesh));
+            state.collectibles.forEach(c => scene.remove(c.mesh));
+            state.obstacles = [];
+            state.collectibles = [];
+            if (state.portalMesh) {
+                scene.remove(state.portalMesh);
+                state.portalMesh = null;
+            }
+            state.portalSpawned = false;
+        }
+
+        function startGame(diffKey = state.difficulty) {
+            sfx.init();
+            clearWorldEntities();
+
+            const cfg = DIFFICULTIES[diffKey] || DIFFICULTIES.easy;
+            state.difficulty = diffKey;
+            state.targetDistance = cfg.distance;
+            state.distanceTraveled = 0;
+            state.coins = 0;
+            state.currentLane = 0;
+            state.targetX = 0;
+            state.currentX = 0;
+            state.yOffset = 0;
+            state.velocityY = 0;
+            state.isJumping = false;
+            state.isDucking = false;
+            state.duckTimer = 0;
+            state.nextSpawnZ = -35;
+            state.vrBaseHeadY = null;
+            state.vrBaseHeadX = null;
+
+            playerRig.position.set(0, 0, 0);
+
+            // Предварително генериране на първите редове препятствия
+            for (let z = -35; z > -130; z -= cfg.spawnInterval) {
+                spawnRow(z);
+                state.nextSpawnZ = z - cfg.spawnInterval;
+            }
+
+            state.mode = 'playing';
+
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('end-screen').classList.add('hidden');
+            if (!state.isVR) {
+                document.getElementById('hud-overlay').classList.remove('hidden');
+            }
+            updateVRHud();
+        }
+
+        function endGame(won) {
+            state.mode = won ? 'won' : 'gameover';
+            if (won) {
+                sfx.playWin();
+                triggerHaptics(0.9, 300);
+            } else {
+                sfx.playCrash();
+                triggerHaptics(1.0, 250);
+            }
+
+            updateVRHud();
+
+            if (!state.isVR) {
+                document.getElementById('hud-overlay').classList.add('hidden');
+                const endScreen = document.getElementById('end-screen');
+                endScreen.classList.remove('hidden');
+
+                document.getElementById('end-icon').textContent = won ? '🏆' : '💥';
+                document.getElementById('end-title').textContent = won ? 'ПОБЕДА!' : 'СБЛЪСЪК!';
+                document.getElementById('end-title').className = won
+                    ? 'text-3xl font-black text-emerald-400 mb-2'
+                    : 'text-3xl font-black text-rose-400 mb-2';
+                document.getElementById('end-subtitle').textContent = won
+                    ? 'Поздравления! Достигнахте финалния портал на кибер-храма!'
+                    : 'Уцелихте препятствие! Опитайте отново и следете цветовете.';
+
+                document.getElementById('end-distance').textContent = `${Math.min(state.targetDistance, Math.floor(state.distanceTraveled))} / ${state.targetDistance} м`;
+                document.getElementById('end-coins').textContent = `${state.coins} ⚡`;
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 9. ГЛАВЕН ИГРОВ ЦИКЪЛ (60 - 120 FPS)
+         * ============================================================================
+         */
+        let lastTime = performance.now();
+
+        function animate(now) {
+            const dt = Math.min((now - lastTime) / 1000, 0.05);
+            lastTime = now;
+
+            handleVRInput(dt);
+
+            if (state.mode === 'playing') {
+                const cfg = DIFFICULTIES[state.difficulty];
+                const progressRatio = Math.min(1, state.distanceTraveled / state.targetDistance);
+                const currentSpeed = cfg.baseSpeed + (cfg.maxSpeed - cfg.baseSpeed) * progressRatio;
+                const moveStep = currentSpeed * dt;
+
+                state.distanceTraveled += moveStep;
+
+                // Плавно преместване между коридорите (X)
+                state.currentX += (state.targetX - state.currentX) * Math.min(1, dt * 14);
+                playerRig.position.x = state.currentX;
+
+                // Физика на скока (Y)
+                if (state.isJumping) {
+                    state.yOffset += state.velocityY * dt;
+                    state.velocityY -= 22.0 * dt; // Гравитация
+                    if (state.yOffset <= 0) {
+                        state.yOffset = 0;
+                        state.velocityY = 0;
+                        state.isJumping = false;
+                    }
+                }
+
+                // Таймер за клякане
+                if (state.isDucking) {
+                    state.duckTimer -= dt;
+                    if (state.duckTimer <= 0) {
+                        state.isDucking = false;
+                    }
+                }
+
+                // Прилагане на височината на играча (в 2D режим местим камерата, във VR местим playerRig)
+                const targetHeightOffset = state.yOffset + (state.isDucking ? -0.75 : 0);
+                if (state.isVR) {
+                    playerRig.position.y += (targetHeightOffset - playerRig.position.y) * Math.min(1, dt * 15);
+                } else {
+                    const targetCamY = PLAYER_STAND_HEIGHT + targetHeightOffset;
+                    camera.position.y += (targetCamY - camera.position.y) * Math.min(1, dt * 15);
+                    // Лек наклон на камерата при смяна на коридор за динамично усещане в 2D
+                    camera.rotation.z = (state.currentX - state.targetX) * 0.04;
+                }
+
+                // Движение на сегментите на пистата
+                for (const seg of state.trackSegments) {
+                    seg.position.z += moveStep;
+                    if (seg.position.z > SEGMENT_LENGTH) {
+                        seg.position.z -= SEGMENT_LENGTH * NUM_SEGMENTS;
+                    }
+                }
+
+                // Генериране на нови препятствия
+                state.nextSpawnZ += moveStep;
+                if (state.nextSpawnZ >= -130) {
+                    spawnRow(state.nextSpawnZ);
+                    state.nextSpawnZ -= cfg.spawnInterval;
+                }
+
+                // Поява на Финалния портал когато наближим края
+                const remainingDist = state.targetDistance - state.distanceTraveled;
+                if (!state.portalSpawned && remainingDist <= 120) {
+                    state.portalSpawned = true;
+                    createFinishPortal(-remainingDist);
+                }
+
+                if (state.portalMesh) {
+                    state.portalMesh.position.z += moveStep;
+                    if (state.portalMesh.position.z >= -0.5) {
+                        state.distanceTraveled = state.targetDistance;
+                        endGame(true);
+                    }
+                }
+
+                // Проверка на сблъсъци с препятствия
+                const playerEffectiveHeight = (state.isVR ? 1.5 : camera.position.y) + (state.isVR ? playerRig.position.y : 0);
+                const playerFeetY = state.yOffset;
+
+                for (let i = state.obstacles.length - 1; i >= 0; i--) {
+                    const obs = state.obstacles[i];
+                    obs.mesh.position.z += moveStep;
+
+                    const z = obs.mesh.position.z;
+                    // Зона на проверка около играча (z между -0.55 и +0.45)
+                    if (z > -0.55 && z < 0.45) {
+                        const sameLane = Math.abs(state.currentX - obs.lane * LANE_WIDTH) < 0.75;
+                        if (sameLane) {
+                            let hit = false;
+                            if (obs.type === 'wall') {
+                                hit = true;
+                            } else if (obs.type === 'jump') {
+                                // Бариерата е висока 0.85м -> ако краката са под 0.75м, има сблъсък
+                                if (playerFeetY < 0.75) hit = true;
+                            } else if (obs.type === 'duck') {
+                                // Лазерната греда започва от 1.20м нагоре -> ако не сме клекнали, има сблъсък
+                                if (!state.isDucking && playerEffectiveHeight > 1.15) hit = true;
+                            }
+
+                            if (hit) {
+                                endGame(false);
+                                break;
+                            }
+                        }
+                    }
+
+                    // Премахване на подминати препятствия
+                    if (z > 8) {
+                        scene.remove(obs.mesh);
+                        state.obstacles.splice(i, 1);
+                    }
+                }
+
+                // Събиране на енергийни сфери (монети)
+                for (let i = state.collectibles.length - 1; i >= 0; i--) {
+                    const c = state.collectibles[i];
+                    c.mesh.position.z += moveStep;
+                    c.mesh.rotation.y += dt * 3.5;
+
+                    const z = c.mesh.position.z;
+                    if (!c.collected && z > -0.8 && z < 0.8) {
+                        const sameLane = Math.abs(state.currentX - c.lane * LANE_WIDTH) < 0.9;
+                        if (sameLane) {
+                            c.collected = true;
+                            state.coins++;
+                            sfx.playCoin();
+                            triggerHaptics(0.45, 40);
+                            scene.remove(c.mesh);
+                            state.collectibles.splice(i, 1);
+                            continue;
+                        }
+                    }
+
+                    if (z > 8) {
+                        scene.remove(c.mesh);
+                        state.collectibles.splice(i, 1);
+                    }
+                }
+
+                // Обновяване на 2D или VR HUD
+                if (state.isVR) {
+                    updateVRHud();
+                } else {
+                    const rem = Math.max(0, Math.ceil(state.targetDistance - state.distanceTraveled));
+                    const pct = Math.min(100, Math.floor((state.distanceTraveled / state.targetDistance) * 100));
+                    document.getElementById('hud-distance').textContent = `${rem} м`;
+                    document.getElementById('hud-percent').textContent = `${pct}%`;
+                    document.getElementById('hud-progress-bar').style.width = `${pct}%`;
+                    document.getElementById('hud-coins').textContent = state.coins;
+                }
+            } else {
+                // Бавна демонстрационна анимация на пистата докато сме в менюто
+                for (const seg of state.trackSegments) {
+                    seg.position.z += 6 * dt;
+                    if (seg.position.z > SEGMENT_LENGTH) {
+                        seg.position.z -= SEGMENT_LENGTH * NUM_SEGMENTS;
+                    }
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        renderer.setAnimationLoop(animate);
+
+        /**
+         * ============================================================================
+         * 10. WEBXR СЕСИЯ И ИНТЕРФЕЙС СЪБИТИЯ (PC / Mobile / Meta Quest 3)
+         * ============================================================================
+         */
+        const vrBtn = document.getElementById('btn-start-vr');
+        const vrBadge = document.getElementById('vr-support-badge');
+
+        // Проверка дали устройството/браузърът поддържа WebXR immersive-vr
+        if ('xr' in navigator) {
+            navigator.xr.isSessionSupported('immersive-vr').then((supported) => {
+                if (supported) {
+                    vrBadge.textContent = '✅ Meta Quest 3 / WebXR Готов';
+                    vrBadge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+                } else {
+                    vrBadge.textContent = '🖥️ Десктоп режим (Няма VR очила)';
+                }
+            }).catch(() => {
+                vrBadge.textContent = '🖥️ Десктоп режим';
+            });
+        } else {
+            vrBadge.textContent = '🖥️ Десктоп режим (WebXR не е наличен)';
+        }
+
+        // Стартиране на WebXR сесия за Meta Quest 3
+        vrBtn.addEventListener('click', async () => {
+            sfx.init();
+            if (!('xr' in navigator)) {
+                alertMessage('Вашият браузър не поддържа WebXR. Използвайте браузъра на Meta Quest 3 или натиснете „Тествай в браузър“.');
+                return;
+            }
+            try {
+                const supported = await navigator.xr.isSessionSupported('immersive-vr');
+                if (!supported) {
+                    alertMessage('Не са открити VR очила. Отворете страницата през браузъра на Meta Quest 3 или тествайте в 2D режим.');
+                    return;
+                }
+                const sessionInit = { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] };
+                const session = await navigator.xr.requestSession('immersive-vr', sessionInit);
+                await renderer.xr.setSession(session);
+            } catch (err) {
+                console.error(err);
+                alertMessage('Неуспешно стартиране на VR сесия. Проверете разрешенията на очилата.');
+            }
+        });
+
+        renderer.xr.addEventListener('sessionstart', () => {
+            state.isVR = true;
+            vrHudMesh.visible = true;
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('hud-overlay').classList.add('hidden');
+            document.getElementById('end-screen').classList.add('hidden');
+            startGame(state.difficulty);
+        });
+
+        renderer.xr.addEventListener('sessionend', () => {
+            state.isVR = false;
+            vrHudMesh.visible = false;
+            state.mode = 'menu';
+            document.getElementById('start-screen').classList.remove('hidden');
+        });
+
+        // Информационно съобщение без използване на window.alert()
+        function alertMessage(text) {
+            const toast = document.createElement('div');
+            toast.className = 'fixed bottom-6 left-1/2 -translate-x-1/2 z-50 glass-panel border-amber-400/50 text-amber-200 px-5 py-3 rounded-2xl text-sm font-semibold shadow-2xl max-w-md text-center';
+            toast.textContent = text;
+            document.body.appendChild(toast);
+            setTimeout(() => toast.remove(), 4500);
+        }
+
+        // Избор на трудност
+        document.querySelectorAll('.diff-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.diff-btn').forEach(b => {
+                    b.classList.remove('border-sky-400', 'bg-sky-500/20');
+                    b.classList.add('border-slate-700', 'bg-slate-800/60');
+                });
+                btn.classList.remove('border-slate-700', 'bg-slate-800/60');
+                btn.classList.add('border-sky-400', 'bg-sky-500/20');
+                state.difficulty = btn.dataset.diff;
+            });
+        });
+
+        // Превключвател за VR движение с глава/тяло
+        document.getElementById('toggle-head-control').addEventListener('change', (e) => {
+            state.useHeadControl = e.target.checked;
+        });
+
+        // Бутони за 2D старт, рестарт и меню
+        document.getElementById('btn-start-2d').addEventListener('click', () => startGame(state.difficulty));
+        document.getElementById('btn-restart').addEventListener('click', () => startGame(state.difficulty));
+        document.getElementById('btn-menu').addEventListener('click', () => {
+            state.mode = 'menu';
+            document.getElementById('end-screen').classList.add('hidden');
+            document.getElementById('start-screen').classList.remove('hidden');
+        });
+
+        // Управление с клавиатура (Desktop)
+        window.addEventListener('keydown', (e) => {
+            if (state.mode !== 'playing') return;
+            switch (e.code) {
+                case 'ArrowLeft':
+                case 'KeyA':
+                    actionMoveLeft();
+                    break;
+                case 'ArrowRight':
+                case 'KeyD':
+                    actionMoveRight();
+                    break;
+                case 'ArrowUp':
+                case 'KeyW':
+                case 'Space':
+                    actionJump();
+                    break;
+                case 'ArrowDown':
+                case 'KeyS':
+                    actionDuck();
+                    break;
+            }
+        });
+
+        // Управление с докосване / плъзгане (Mobile / Tablet)
+        let touchStartX = 0;
+        let touchStartY = 0;
+
+        window.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 0) {
+                touchStartX = e.touches[0].clientX;
+                touchStartY = e.touches[0].clientY;
+            }
+        }, { passive: true });
+
+        window.addEventListener('touchend', (e) => {
+            if (state.mode !== 'playing' || e.changedTouches.length === 0) return;
+            const dx = e.changedTouches[0].clientX - touchStartX;
+            const dy = e.changedTouches[0].clientY - touchStartY;
+
+            if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 30) {
+                if (dx < 0) actionMoveLeft();
+                else actionMoveRight();
+            } else if (Math.abs(dy) > 30) {
+                if (dy < 0) actionJump();
+                else actionDuck();
+            }
+        }, { passive: true });
+
+        // Екранни бутони за мобилни устройства
+        document.getElementById('btn-touch-left').addEventListener('click', actionMoveLeft);
+        document.getElementById('btn-touch-right').addEventListener('click', actionMoveRight);
+        document.getElementById('btn-touch-jump').addEventListener('click', actionJump);
+        document.getElementById('btn-touch-duck').addEventListener('click', actionDuck);
+
+        // Преоразмеряване на прозореца
+        window.addEventListener('resize', () => {
+            if (!renderer.xr.isPresenting) {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            }
+        });
+    </script>
+</body>
+</html>
